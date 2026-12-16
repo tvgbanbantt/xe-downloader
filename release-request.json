@@ -1,6 +1,6 @@
 {
-  "version": "1.4.3-test.3",
-  "channel": "test",
-  "sha256": "ec245d9be557e43643ce237c53405b8a06cd244a7ac6dc597c74e82aa138baa5",
-  "releaseNotes": "Windows x64 更新通道验证版，仅供已接入更新器的隔离客户端。支持签名校验、下载进度、自动备份、服务重启与失败回滚。此增量包不能独立启动。"
+  "version": "1.4.3",
+  "channel": "stable",
+  "sha256": "c5a9ef3a5d2fddd3c895f8a5fa06ffdc9962b35fbd2cd2ecad15bad8e38f128c",
+  "releaseNotes": "Windows x64 在线更新。支持启动检查、下载进度、Ed25519 签名和 SHA-256 校验。空闲时自动备份并重启，健康检查未通过将恢复上一版。仅限已接入在线更新器的 1.4.2 客户端，增量包不能单独启动。"
 }
