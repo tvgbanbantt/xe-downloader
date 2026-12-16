@@ -1,0 +1,51 @@
+name: Sign the verified Windows setup checksum
+on:
+  push:
+    branches: [main]
+    paths: ['signatures/XE-Downloader-Setup-1.4.3-win-x64.exe.sha256']
+permissions:
+  contents: write
+jobs:
+  checksum:
+    if: github.repository == 'tvgbanbantt/xe-downloader' && github.ref == 'refs/heads/main' && github.actor == 'tvgbanbantt'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            signatures
+      - name: Sign only the approved portable setup checksum, never run application code
+        env:
+          XE_UPDATE_PRIVATE_KEY: ${{ secrets.XE_UPDATE_PRIVATE_KEY }}
+        run: |
+          set -eu
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync,lstatSync} from 'node:fs';
+          import {createPrivateKey,createPublicKey,sign,verify} from 'node:crypto';
+          try {
+            const name='XE-Downloader-Setup-1.4.3-win-x64.exe';
+            const target='signatures/'+name+'.sha256';
+            const approved=Buffer.from('9f616e0187ac8fc212c53ab1133e0bb0f029afb5bb3b8fe0477fb2b6adf29fd8  '+name+'\n');
+            if(!lstatSync('signatures').isDirectory()||!lstatSync(target).isFile()||!readFileSync(target).equals(approved))throw Error();
+            const trusted=createPublicKey({format:'der',type:'spki',key:Buffer.from('MCowBQYDK2VwAyEA+NUJHNiO+MyA2E0K2XBOBD1hWynnWBXhUD9G2rpdI+o=','base64')});
+            const secret=createPrivateKey(process.env.XE_UPDATE_PRIVATE_KEY.replace(/\\n/g,'\n'));
+            delete process.env.XE_UPDATE_PRIVATE_KEY;
+            if(secret.asymmetricKeyType!=='ed25519'||!createPublicKey(secret).equals(trusted))throw Error();
+            const proof=sign(null,approved,secret);
+            if(!verify(null,approved,trusted,proof))throw Error();
+            writeFileSync(target+'.sig',proof.toString('base64')+'\n',{flag:'wx'});
+          } catch {console.error('Setup checksum signing refused');process.exit(1)}
+          JS
+      - name: Publish only the detached checksum signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git
+          git add -- signatures/XE-Downloader-Setup-1.4.3-win-x64.exe.sha256.sig
+          git commit -m 'verify: Ed25519 signature for the approved Windows 1.4.3 setup digest'
+          git push origin HEAD:main
