@@ -1,0 +1,19 @@
+# Never publish user data or local runtime artifacts
+.xe-profile/
+downloads/
+.tmp/
+data/
+state.json
+saved-courses.json
+logs/
+*.log
+*.mp4
+*.m4v
+*.ts
+*.m3u8
+*.key
+.env
+*.pem
+*.p12
+*.pfx
+release-assets/
