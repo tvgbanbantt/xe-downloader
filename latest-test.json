@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "channel": "test",
+  "latestVersion": "1.4.3-test.1",
+  "minimumVersion": "1.4.2",
+  "mandatory": false,
+  "releaseNotes": "测试版本：仅验证 GitHub 在线清单读取与 Ed25519 签名校验；不提供安装包，不执行升级。",
+  "assetUrl": "https://github.com/tvgbanbantt/xe-downloader/releases/download/v1.4.3-test.1/XE-Downloader-Update-Test.zip",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "publishedAt": "2026-12-16T10:10:35.130Z",
+  "signature": "66EuJwsk4P+H352E2Zx5c3/Pgv2Luu9zscmPWN0zT4FZWZ4FR7ZdlhPuKRryNeaXEkXsO/eksNxMbzk+w20wDw=="
+}
