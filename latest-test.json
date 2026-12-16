@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "channel": "test",
-  "latestVersion": "1.4.3-test.2",
+  "latestVersion": "1.4.3-test.3",
   "minimumVersion": "1.4.2",
   "mandatory": false,
-  "releaseNotes": "沙盒测试包：验证真实 GitHub Release 下载、SHA-256、暂存和回滚；不是正式应用更新。",
-  "assetUrl": "https://github.com/tvgbanbantt/xe-downloader/releases/download/v1.4.3-test.2/XE-Downloader-Update-Sandbox-1.4.3-test.2.zip",
-  "sha256": "c363636a73e183c8a86e19ed89da1a4836b2f7ff97330d3adeef97d935802552",
-  "publishedAt": "2026-12-16T10:41:50.255Z",
-  "signature": "Pddxl9oRZpScNeA3l/ptYZwBtcQ+PrwhBKE/XbqaUV7BqHmOeCXLqMqz/i6KJmCYEF6ErlYdnDBg482OqMeyDw=="
+  "releaseNotes": "Windows x64 更新通道验证版，仅供已接入更新器的隔离客户端。支持签名校验、下载进度、自动备份、服务重启与失败回滚。此增量包不能独立启动。",
+  "assetUrl": "https://github.com/tvgbanbantt/xe-downloader/releases/download/v1.4.3-test.3/XE-Downloader-1.4.3-test.3-win-x64.zip",
+  "sha256": "ec245d9be557e43643ce237c53405b8a06cd244a7ac6dc597c74e82aa138baa5",
+  "publishedAt": "2026-12-16T14:42:02.587Z",
+  "signature": "qc5vObCT6C/ouM8v7hxrLdVQAIqamKadxd2Rxv4R0kW9grtgrXmI9fe5zR0WYTYFEo236LcA6ao0jZwjLcS/DQ=="
 }
