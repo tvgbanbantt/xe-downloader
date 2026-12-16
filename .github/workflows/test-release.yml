@@ -1,0 +1,96 @@
+name: Build signed updater sandbox release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Test version (for example 1.4.3-test.2)
+        required: true
+        default: 1.4.3-test.2
+
+permissions:
+  contents: write
+
+jobs:
+  sandbox-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build harmless test package
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ inputs.version }}"
+          mkdir -p dist
+          printf 'XE-UPDATE-SANDBOX-PAYLOAD-V1\nversion=%s\n' "$VERSION" > dist/update-test-marker.txt
+          cat > dist/README.txt <<'EOF'
+          SANDBOX TEST PACKAGE ONLY.
+          This archive is not the XE Downloader application.
+          It may only be applied to the isolated updater test directory.
+          EOF
+          cd dist
+          zip -9 "XE-Downloader-Update-Sandbox-$VERSION.zip" README.txt update-test-marker.txt
+          sha256sum "XE-Downloader-Update-Sandbox-$VERSION.zip" > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ inputs.version }}"
+          gh release create "v$VERSION" \
+            "dist/XE-Downloader-Update-Sandbox-$VERSION.zip" \
+            "dist/SHA256SUMS.txt" \
+            --title "XE Downloader updater sandbox $VERSION" \
+            --notes "Harmless sandbox payload for validating download, SHA-256, staging, backup and rollback. Not a production application update."
+
+      - name: Generate and sign test update manifest
+        env:
+          XE_UPDATE_PRIVATE_KEY: ${{ secrets.XE_UPDATE_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${XE_UPDATE_PRIVATE_KEY:-}" ]; then
+            echo "::error::Repository secret XE_UPDATE_PRIVATE_KEY is missing."
+            exit 1
+          fi
+          VERSION="${{ inputs.version }}"
+          ASSET="XE-Downloader-Update-Sandbox-$VERSION.zip"
+          SHA="$(sha256sum "dist/$ASSET" | awk '{print $1}')"
+          export VERSION ASSET SHA
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import crypto from 'node:crypto';
+          const payload = {
+            schemaVersion: 1,
+            channel: 'test',
+            latestVersion: process.env.VERSION,
+            minimumVersion: '1.4.2',
+            mandatory: false,
+            releaseNotes: '沙盒测试包：验证真实 GitHub Release 下载、SHA-256、暂存和回滚；不是正式应用更新。',
+            assetUrl: `https://github.com/tvgbanbantt/xe-downloader/releases/download/v${process.env.VERSION}/${process.env.ASSET}`,
+            sha256: process.env.SHA,
+            publishedAt: new Date().toISOString()
+          };
+          const key = crypto.createPrivateKey(process.env.XE_UPDATE_PRIVATE_KEY.replace(/\\n/g, '\n'));
+          const signature = crypto.sign(null, Buffer.from(JSON.stringify(payload)), key).toString('base64');
+          fs.writeFileSync('latest-test.json', JSON.stringify({...payload, signature}, null, 2) + '\n');
+          NODE
+
+      - name: Publish signed manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add latest-test.json
+          git commit -m "release: publish signed sandbox manifest ${{ inputs.version }}"
+          git push origin HEAD:main
