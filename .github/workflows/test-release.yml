@@ -7,6 +7,9 @@ on:
         description: Test version (for example 1.4.3-test.2)
         required: true
         default: 1.4.3-test.2
+  push:
+    paths:
+      - .github/workflows/test-release.yml
 
 permissions:
   contents: write
@@ -25,7 +28,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="${{ inputs.version }}"
+          VERSION="${{ github.event.inputs.version || '1.4.3-test.2' }}"
           mkdir -p dist
           printf 'XE-UPDATE-SANDBOX-PAYLOAD-V1\nversion=%s\n' "$VERSION" > dist/update-test-marker.txt
           cat > dist/README.txt <<'EOF'
@@ -43,9 +46,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="${{ inputs.version }}"
+          VERSION="${{ github.event.inputs.version || '1.4.3-test.2' }}"
+          ASSET="XE-Downloader-Update-Sandbox-$VERSION.zip"
           gh release create "v$VERSION" \
-            "dist/XE-Downloader-Update-Sandbox-$VERSION.zip" \
+            "dist/$ASSET" \
             "dist/SHA256SUMS.txt" \
             --title "XE Downloader updater sandbox $VERSION" \
             --notes "Harmless sandbox payload for validating download, SHA-256, staging, backup and rollback. Not a production application update."
@@ -60,7 +64,7 @@ jobs:
             echo "::error::Repository secret XE_UPDATE_PRIVATE_KEY is missing."
             exit 1
           fi
-          VERSION="${{ inputs.version }}"
+          VERSION="${{ github.event.inputs.version || '1.4.3-test.2' }}"
           ASSET="XE-Downloader-Update-Sandbox-$VERSION.zip"
           SHA="$(sha256sum "dist/$ASSET" | awk '{print $1}')"
           export VERSION ASSET SHA
@@ -92,5 +96,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add latest-test.json
-          git commit -m "release: publish signed sandbox manifest ${{ inputs.version }}"
+          git commit -m "release: publish signed sandbox manifest ${{ github.event.inputs.version || '1.4.3-test.2' }}"
           git push origin HEAD:main
