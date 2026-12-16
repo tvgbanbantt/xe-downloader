@@ -1,51 +1,45 @@
-# XE Downloader Update Protocol
+# Windows 更新签名与验证
 
-This document defines the intended stable-channel update contract. It is not an announcement that automatic updating is already enabled.
+普通用户通过应用内「立即更新」完成以下检查。本页供需要独立核对发行文件的维护人员使用。
 
-## Hosting
+### 公开文件
 
-- Repository: `tvgbanbantt/xe-downloader`
-- Stable manifest: `https://raw.githubusercontent.com/tvgbanbantt/xe-downloader/main/latest.json`
-- Release assets: GitHub Releases
+正式通道读取 [latest.json](https://raw.githubusercontent.com/tvgbanbantt/xe-downloader/main/latest.json)，隔离通道读取 [latest-test.json](https://raw.githubusercontent.com/tvgbanbantt/xe-downloader/main/latest-test.json)。每个 Release 包含完整清单、Windows ZIP、同名的 .sig 独立签名和 SHA256SUMS.txt。签名和哈希验证均针对未经解压的 ZIP 原始字节。
 
-## Manifest contract
+### 独立核验
 
-The production manifest will contain:
+将可信来源的 [verify-release.mjs](../verify-release.mjs) 和同一 Release 中的文件放在一起。使用带有 zlib.crc32 的 Node.js 运行验证工具。
 
-- `schemaVersion`: integer protocol version
-- `channel`: `stable`
-- `latestVersion`: semantic version of the application
-- `minimumVersion`: minimum client version allowed to update
-- `mandatory`: whether the update is mandatory
-- `releaseNotes`: concise user-facing notes
-- `assetUrl`: HTTPS URL to the Windows package
-- `sha256`: lowercase SHA-256 digest of the exact package bytes
-- `signature`: Ed25519 signature over the canonical manifest payload
-- `publishedAt`: ISO-8601 timestamp
+```sh
+node verify-release.mjs latest.json XE-Downloader-1.4.3-win-x64.zip XE-Downloader-1.4.3-win-x64.zip.sig
+```
 
-The client must reject malformed manifests, non-HTTPS asset URLs, invalid signatures, digest mismatches, and unsupported schema versions.
+通过时会打印 OK、版本号和 SHA-256。核对公钥所用的信任基准来自客户端或独立可信渠道。验证工具不会加载或运行压缩包内的二进制程序。
 
-## Safe installation requirements
+### 签名约定
 
-1. Check the live task queue. Any preparation, download, or verification work blocks update installation.
-2. Download to a temporary staging directory; never overwrite the running application in place.
-3. Verify the signed manifest and package SHA-256 before extraction.
-4. Reject archive entries that escape the application directory or target user-data directories.
-5. Back up the current application files.
-6. Stop only the XE Downloader process whose command line resolves to the expected installation root.
-7. Replace application files while preserving the external data root.
-8. Restart and verify `GET /api/status?light=1` reports the expected version.
-9. Roll back the application files if the health check fails.
+清单使用协议版本 1。先按表中顺序组成对象，按 JavaScript JSON.stringify 的紧凑形式序列化为 UTF-8，无 BOM、缩进或末尾换行，再计算 Ed25519 签名。signature 是标准 Base64，签名输入中不含该字段。所有其他字段均参与签名。
 
-## Data that must never be included in update assets
+| 顺序 | 字段 | 类型 |
+| --- | --- | --- |
+| 1 | schemaVersion | 整数 1 |
+| 2 | channel | stable 或 test |
+| 3 | latestVersion | 正式三段版本或附带 -test.N 的测试版本 |
+| 4 | minimumVersion | 最低支持版本 |
+| 5 | mandatory | 布尔值 |
+| 6 | releaseNotes | 更新说明 |
+| 7 | assetUrl | 仓库指定版本 GitHub Release 的完整 HTTPS 地址 |
+| 8 | sha256 | 64 位小写十六进制 |
+| 9 | publishedAt | UTC 时间，含毫秒 |
 
-- `.xe-profile/` browser login state
-- `downloads/` media files
-- `.tmp/` task scratch files
-- `state.json` task history
-- `saved-courses.json` saved course records
-- logs, credentials, tokens, and user backups
+独立 .sig 文件是对 ZIP 全文件的 Ed25519 签名，按标准 Base64 编码。签名公钥的 SPKI DER 编码如下。
 
-## Release process
+```text
+MCowBQYDK2VwAyEA+NUJHNiO+MyA2E0K2XBOBD1hWynnWBXhUD9G2rpdI+o=
+```
 
-A release is not production-ready until the installer and portable package have been built from the same application version, tested in a clean Windows profile, and verified to preserve the existing user data directory during upgrade.
+### 发布前与安装前检查
+
+发布前先签署版本、通道、摘要和更新说明，预签证明保存在 signatures 目录。signed 目录只接收已有摘要签名的包。发布流程再次核对摘要和压缩包结构，签署完整 ZIP 与正式清单。从公开地址重新下载并验证通过后，才更新对应通道的清单。
+
+安装时只接受 release.json 和 engine.bin 两个普通文件。客户端会拒绝路径穿越、链接、重名、额外条目、版本不匹配、越界、跨通道和降级。程序运行时和本地界面由初始客户端提供，当前发行包适配 Windows x64 Node.js v26.13.1。更新不会替换用户的浏览器配置、课程记录、下载目录或视频。
