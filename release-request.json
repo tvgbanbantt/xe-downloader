@@ -1,0 +1,6 @@
+{
+  "version": "1.4.3-test.3",
+  "channel": "test",
+  "sha256": "ec245d9be557e43643ce237c53405b8a06cd244a7ac6dc597c74e82aa138baa5",
+  "releaseNotes": "Windows x64 更新通道验证版，仅供已接入更新器的隔离客户端。支持签名校验、下载进度、自动备份、服务重启与失败回滚。此增量包不能独立启动。"
+}
