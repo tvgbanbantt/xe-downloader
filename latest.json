@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "channel": "stable",
+  "latestVersion": "1.4.3",
+  "minimumVersion": "1.4.2",
+  "mandatory": false,
+  "releaseNotes": "Windows x64 在线更新。支持启动检查、下载进度、Ed25519 签名和 SHA-256 校验。空闲时自动备份并重启，健康检查未通过将恢复上一版。仅限已接入在线更新器的 1.4.2 客户端，增量包不能单独启动。",
+  "assetUrl": "https://github.com/tvgbanbantt/xe-downloader/releases/download/v1.4.3/XE-Downloader-1.4.3-win-x64.zip",
+  "sha256": "c5a9ef3a5d2fddd3c895f8a5fa06ffdc9962b35fbd2cd2ecad15bad8e38f128c",
+  "publishedAt": "2026-12-16T14:47:52.225Z",
+  "signature": "BgkhnE23jpo/TSbBO13b/glOlDYcZg+IHx2U/Wt5KUBzI/jOlrEtCFA6EsYsT5pmkxQhTxbGy6ePBD2xm4iuCw=="
+}
