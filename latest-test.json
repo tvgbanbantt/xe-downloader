@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "channel": "test",
-  "latestVersion": "1.4.3-test.1",
+  "latestVersion": "1.4.3-test.2",
   "minimumVersion": "1.4.2",
   "mandatory": false,
-  "releaseNotes": "测试版本：仅验证 GitHub 在线清单读取与 Ed25519 签名校验；不提供安装包，不执行升级。",
-  "assetUrl": "https://github.com/tvgbanbantt/xe-downloader/releases/download/v1.4.3-test.1/XE-Downloader-Update-Test.zip",
-  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-  "publishedAt": "2026-12-16T10:10:35.130Z",
-  "signature": "66EuJwsk4P+H352E2Zx5c3/Pgv2Luu9zscmPWN0zT4FZWZ4FR7ZdlhPuKRryNeaXEkXsO/eksNxMbzk+w20wDw=="
+  "releaseNotes": "沙盒测试包：验证真实 GitHub Release 下载、SHA-256、暂存和回滚；不是正式应用更新。",
+  "assetUrl": "https://github.com/tvgbanbantt/xe-downloader/releases/download/v1.4.3-test.2/XE-Downloader-Update-Sandbox-1.4.3-test.2.zip",
+  "sha256": "c363636a73e183c8a86e19ed89da1a4836b2f7ff97330d3adeef97d935802552",
+  "publishedAt": "2026-12-16T10:41:50.255Z",
+  "signature": "Pddxl9oRZpScNeA3l/ptYZwBtcQ+PrwhBKE/XbqaUV7BqHmOeCXLqMqz/i6KJmCYEF6ErlYdnDBg482OqMeyDw=="
 }
