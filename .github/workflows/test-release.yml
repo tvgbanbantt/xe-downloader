@@ -1,100 +1,169 @@
-name: Build signed updater sandbox release
-
+name: Verify and publish signed Windows updates
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Test version (for example 1.4.3-test.2)
-        required: true
-        default: 1.4.3-test.2
   push:
+    branches: [main]
     paths:
-      - .github/workflows/test-release.yml
-
+      - 'release-request.json'
+      - 'signed/*.zip'
+      - '.github/workflows/test-release.yml'
+  workflow_dispatch:
 permissions:
   contents: write
-
+concurrency:
+  group: xe-verified-windows-release
+  cancel-in-progress: false
 jobs:
-  sandbox-release:
+  release:
+    if: github.repository == 'tvgbanbantt/xe-downloader' && github.ref == 'refs/heads/main' && github.actor == 'tvgbanbantt'
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Check out the exact authorized revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: main
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build harmless test package
+          persist-credentials: false
+      - name: Verify channel, version, approved digest and archive without executing it
+        id: verify
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="${{ github.event.inputs.version || '1.4.3-test.2' }}"
-          mkdir -p dist
-          printf 'XE-UPDATE-SANDBOX-PAYLOAD-V1\nversion=%s\n' "$VERSION" > dist/update-test-marker.txt
-          cat > dist/README.txt <<'EOF'
-          SANDBOX TEST PACKAGE ONLY.
-          This archive is not the XE Downloader application.
-          It may only be applied to the isolated updater test directory.
-          EOF
-          cd dist
-          zip -9 "XE-Downloader-Update-Sandbox-$VERSION.zip" README.txt update-test-marker.txt
-          sha256sum "XE-Downloader-Update-Sandbox-$VERSION.zip" > SHA256SUMS.txt
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {valid,read,name,manifest,approval,sig,checkArchive,bytes} from './verify-release.mjs';
+          const output=(k,v)=>fs.appendFileSync(process.env.GITHUB_OUTPUT,k+'='+v+'\n');
+          if(!fs.existsSync('release-request.json')){
+            const legacy=read('latest-test.json');sig(bytes(legacy),legacy.signature);output('mode','audit');process.exit();
+          }
+          const r=read('release-request.json');valid(r);
+          const pointer=manifest(r.channel);
+          if(fs.existsSync(pointer)){
+            const prior=read(pointer);sig(bytes(prior),prior.signature);
+            assert.equal(prior.channel,r.channel);
+            const parts=v=>v.replace('-test.','.').split('.').map(Number);
+            const a=parts(r.version),b=parts(prior.latestVersion);
+            const diff=a.map((x,i)=>x-b[i]).find(x=>x!==0);
+            if(!diff&&prior.sha256===r.sha256){output('mode','audit');process.exit()}
+            assert(diff>0,'No downgrades or tag reuse');
+          }
+          const asset=name(r.version),proof='signatures/'+asset+'.sha256.sig',zip='signed/'+asset;
+          const exists=fs.existsSync(proof);
+          if(exists){
+            assert(fs.lstatSync(proof).isFile());sig(approval(r),fs.readFileSync(proof,'utf8').trim());
+            assert(fs.lstatSync(zip).isFile()&&fs.statSync(zip).size<=8388608);
+            checkArchive(fs.readFileSync(zip),r);
+          }else assert(!fs.existsSync(zip),'A digest must be signed before transfer');
+          output('mode',exists?'publish':'approve');output('asset',asset);output('tag','v'+r.version);
+          output('pointer',pointer);output('proof',proof);output('channel',r.channel);
+          JS
+      - name: Sign only a validated checksum or an approved Windows archive
+        if: steps.verify.outputs.mode != 'audit'
         shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="${{ github.event.inputs.version || '1.4.3-test.2' }}"
-          ASSET="XE-Downloader-Update-Sandbox-$VERSION.zip"
-          gh release create "v$VERSION" \
-            "dist/$ASSET" \
-            "dist/SHA256SUMS.txt" \
-            --title "XE Downloader updater sandbox $VERSION" \
-            --notes "Harmless sandbox payload for validating download, SHA-256, staging, backup and rollback. Not a production application update."
-
-      - name: Generate and sign test update manifest
         env:
           XE_UPDATE_PRIVATE_KEY: ${{ secrets.XE_UPDATE_PRIVATE_KEY }}
-        shell: bash
+          MODE: ${{ steps.verify.outputs.mode }}
         run: |
           set -euo pipefail
-          if [ -z "${XE_UPDATE_PRIVATE_KEY:-}" ]; then
-            echo "::error::Repository secret XE_UPDATE_PRIVATE_KEY is missing."
-            exit 1
-          fi
-          VERSION="${{ github.event.inputs.version || '1.4.3-test.2' }}"
-          ASSET="XE-Downloader-Update-Sandbox-$VERSION.zip"
-          SHA="$(sha256sum "dist/$ASSET" | awk '{print $1}')"
-          export VERSION ASSET SHA
-          node --input-type=module <<'NODE'
+          node --input-type=module <<'JS'
           import fs from 'node:fs';
-          import crypto from 'node:crypto';
-          const payload = {
-            schemaVersion: 1,
-            channel: 'test',
-            latestVersion: process.env.VERSION,
-            minimumVersion: '1.4.2',
-            mandatory: false,
-            releaseNotes: '沙盒测试包：验证真实 GitHub Release 下载、SHA-256、暂存和回滚；不是正式应用更新。',
-            assetUrl: `https://github.com/tvgbanbantt/xe-downloader/releases/download/v${process.env.VERSION}/${process.env.ASSET}`,
-            sha256: process.env.SHA,
-            publishedAt: new Date().toISOString()
-          };
-          const key = crypto.createPrivateKey(process.env.XE_UPDATE_PRIVATE_KEY.replace(/\\n/g, '\n'));
-          const signature = crypto.sign(null, Buffer.from(JSON.stringify(payload)), key).toString('base64');
-          fs.writeFileSync('latest-test.json', JSON.stringify({...payload, signature}, null, 2) + '\n');
-          NODE
-
-      - name: Publish signed manifest
+          import {sign,createPrivateKey,createPublicKey} from 'node:crypto';
+          import {key,valid,read,name,approval,sig,checkArchive} from './verify-release.mjs';
+          try{
+            const r=read('release-request.json');valid(r);
+            const sk=createPrivateKey(process.env.XE_UPDATE_PRIVATE_KEY.replace(/\\n/g,'\n'));
+            delete process.env.XE_UPDATE_PRIVATE_KEY;
+            if(!createPublicKey(sk).equals(key))throw Error();
+            const asset=name(r.version);
+            const save=(path,b)=>{const s=sign(null,b,sk).toString('base64');sig(b,s);fs.writeFileSync(path,s+'\n',{flag:'wx'})};
+            if(process.env.MODE==='approve'){
+              fs.mkdirSync('signatures',{recursive:true});save('signatures/'+asset+'.sha256.sig',approval(r));
+            }else{
+              const z=fs.readFileSync('signed/'+asset);checkArchive(z,r);
+              save(asset+'.sig',z);
+              fs.writeFileSync('SHA256SUMS.txt',r.sha256+'  '+asset+'\n');
+              fs.writeFileSync('notes.txt',r.releaseNotes);
+            }
+          }catch{console.error('Signing failed. Check Ed25519 secret, public key and approved digest.');process.exit(1)}
+          JS
+      - name: Create or resume an unpublished draft and upload only verified assets
+        if: steps.verify.outputs.mode == 'publish'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.verify.outputs.tag }}
+          ASSET: ${{ steps.verify.outputs.asset }}
+          CHANNEL: ${{ steps.verify.outputs.channel }}
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add latest-test.json
-          git commit -m "release: publish signed sandbox manifest ${{ github.event.inputs.version || '1.4.3-test.2' }}"
+          if ! gh release view "$TAG" --json isDraft -q .isDraft > draft.txt 2>/dev/null; then
+            args=()
+            if [[ "$CHANNEL" == test ]]; then args+=(--prerelease); fi
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "XE Downloader $TAG" --notes-file notes.txt "${args[@]}"
+          else
+            grep -qx true draft.txt || { echo "Release already published, refusing overwrite"; exit 1; }
+          fi
+          gh release upload "$TAG" "signed/$ASSET" "$ASSET.sig" SHA256SUMS.txt --clobber
+      - name: Sign the release manifest immediately before publication
+        if: steps.verify.outputs.mode == 'publish'
+        env:
+          XE_UPDATE_PRIVATE_KEY: ${{ secrets.XE_UPDATE_PRIVATE_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {sign,createPrivateKey,createPublicKey} from 'node:crypto';
+          import {key,read,valid,name,prefix,bytes,manifest,verifyRelease} from './verify-release.mjs';
+          try{
+            const r=read('release-request.json');valid(r);
+            const sk=createPrivateKey(process.env.XE_UPDATE_PRIVATE_KEY.replace(/\\n/g,'\n'));
+            delete process.env.XE_UPDATE_PRIVATE_KEY;
+            if(!createPublicKey(sk).equals(key))throw Error();
+            const asset=name(r.version);
+            const m={schemaVersion:1,channel:r.channel,latestVersion:r.version,minimumVersion:'1.4.2',mandatory:false,
+              releaseNotes:r.releaseNotes,assetUrl:prefix+'v'+r.version+'/'+asset,sha256:r.sha256,publishedAt:new Date().toISOString()};
+            m.signature=sign(null,bytes(m),sk).toString('base64');
+            verifyRelease(m,fs.readFileSync('signed/'+asset),fs.readFileSync(asset+'.sig','utf8'));
+            fs.writeFileSync(manifest(r.channel),JSON.stringify(m,null,2)+'\n');
+          }catch{console.error('Manifest verification failed');process.exit(1)}
+          JS
+      - name: Publish without replacing existing tags, then verify anonymous downloads
+        if: steps.verify.outputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.verify.outputs.tag }}
+          ASSET: ${{ steps.verify.outputs.asset }}
+          POINTER: ${{ steps.verify.outputs.pointer }}
+          CHANNEL: ${{ steps.verify.outputs.channel }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" "$POINTER" --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name' | sort > actual.txt
+          printf '%s\n' "$ASSET" "$ASSET.sig" SHA256SUMS.txt "$POINTER" | sort | diff - actual.txt
+          if [[ "$CHANNEL" == test ]]; then
+            gh release edit "$TAG" --prerelease --draft=false
+          else
+            gh release edit "$TAG" --prerelease=false --draft=false --latest
+          fi
+          unset GH_TOKEN
+          mkdir -p downloaded
+          for file in "$ASSET" "$ASSET.sig" SHA256SUMS.txt "$POINTER"; do
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 6 --retry-all-errors --retry-delay 4 --max-time 60 "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$file" -o "downloaded/$file"
+          done
+          cmp "$POINTER" "downloaded/$POINTER"
+          cmp SHA256SUMS.txt downloaded/SHA256SUMS.txt
+          (cd downloaded && sha256sum -c SHA256SUMS.txt)
+          node verify-release.mjs "downloaded/$POINTER" "downloaded/$ASSET" "downloaded/$ASSET.sig"
+      - name: Publish approval or advance only the verified channel
+        if: steps.verify.outputs.mode != 'audit'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROOF: ${{ steps.verify.outputs.proof }}
+          MODE: ${{ steps.verify.outputs.mode }}
+          POINTER: ${{ steps.verify.outputs.pointer }}
+          TAG: ${{ steps.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git
+          if [[ "$MODE" == approve ]]; then git add -- "$PROOF"; else git add -f -- "$POINTER"; fi
+          git commit -m "release: $MODE Windows $TAG"
           git push origin HEAD:main
