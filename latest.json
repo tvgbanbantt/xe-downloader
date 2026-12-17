@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "channel": "stable",
-  "latestVersion": "1.4.3",
+  "latestVersion": "1.4.4",
   "minimumVersion": "1.4.2",
   "mandatory": false,
-  "releaseNotes": "Windows x64 在线更新。支持启动检查、下载进度、Ed25519 签名和 SHA-256 校验。空闲时自动备份并重启，健康检查未通过将恢复上一版。仅限已接入在线更新器的 1.4.2 客户端，增量包不能单独启动。",
-  "assetUrl": "https://github.com/tvgbanbantt/xe-downloader/releases/download/v1.4.3/XE-Downloader-1.4.3-win-x64.zip",
-  "sha256": "c5a9ef3a5d2fddd3c895f8a5fa06ffdc9962b35fbd2cd2ecad15bad8e38f128c",
-  "publishedAt": "2026-12-16T14:47:52.225Z",
-  "signature": "BgkhnE23jpo/TSbBO13b/glOlDYcZg+IHx2U/Wt5KUBzI/jOlrEtCFA6EsYsT5pmkxQhTxbGy6ePBD2xm4iuCw=="
+  "releaseNotes": "优化弱网下载和暂停控制。暂停后不再发起新的分片请求。连续 15 秒无数据时自动重试，拥堵时降低分片并发，网络恢复后逐步提升。改进登录状态识别，停止全部支持取消目录读取。新增网络状态与重试进度。",
+  "assetUrl": "https://github.com/tvgbanbantt/xe-downloader/releases/download/v1.4.4/XE-Downloader-1.4.4-win-x64.zip",
+  "sha256": "45d5f134a3f8147d0a89edc35e427458e0a7cb2777d80d09da86e84ea987e771",
+  "publishedAt": "2026-12-17T14:43:30.895Z",
+  "signature": "J0bo3FfDv1hMMOOLXADNTB76BbB+IIYnBgj9awCun80fEzDMEOt1Dbh19eKK10JOWHlAhZ6C835YnIYkSbXVBw=="
 }
